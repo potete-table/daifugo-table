@@ -1,0 +1,8 @@
+name = "daifugo-table"
+main = "worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "GAME_KV"
+id = "b3289dc0ee0f43d88630f49412c7d6ad"
