@@ -59,7 +59,7 @@ function createGame(room = "main") {
     log: [],
     chat: [],
     eventSeq: 0,
-    lastEvent: null, // { id, kind: 'play'|'pass'|'start'|'finish', seat }
+    lastEvent: null, events: [],
   };
 }
 
@@ -71,6 +71,7 @@ function pushLog(state, text) {
 function emit(state, kind, seat, extra) {
   state.eventSeq += 1;
   state.lastEvent = { id: state.eventSeq, kind, seat, ...(extra || {}) };
+  state.events = [...(state.events || []), state.lastEvent].slice(-20);
 }
 
 function sortHand(hand) {
@@ -438,7 +439,7 @@ function publicState(state, seat) {
     exchange: exchangeInfo(state, seat),
     log: state.log.slice(-30),
     chat: state.chat.slice(-30),
-    lastEvent: state.lastEvent,
+    lastEvent: state.lastEvent, events: state.events || [],
   };
 }
 
@@ -697,10 +698,13 @@ async function send(obj) {
 
 function render() {
   if (!state) return;
-  if (state.lastEvent && state.lastEvent.id > lastEventId) {
-    if (state.lastEvent.kind === "play" || state.lastEvent.kind === "eightCut") playShu();
-    if (state.lastEvent.kind === "eightCut" && state.lastEvent.id !== cutEventId) { cutEventId = state.lastEvent.id; cutCards = state.lastEvent.cards || []; cutUntil = Date.now() + 2000; setTimeout(() => { cutCards = []; render(); }, 2050); }
-    lastEventId = state.lastEvent.id;
+  const evs = (state.events && state.events.length ? state.events : (state.lastEvent ? [state.lastEvent] : []));
+  for (const ev of evs) {
+    if (ev.id > lastEventId) {
+      if (ev.kind === "play" || ev.kind === "eightCut") playShu();
+      if (ev.kind === "eightCut" && ev.id !== cutEventId) { cutEventId = ev.id; cutCards = ev.cards || []; cutUntil = Date.now() + 2000; setTimeout(() => { cutCards = []; render(); }, 2050); }
+      lastEventId = ev.id;
+    }
   }
   $("mySeat").textContent = me.name + "の席" + (state.round ? "／第" + state.round + "回戦" : "");
   $("soundBtn").textContent = soundOn ? "🔊 シュッ" : "🔇 シュッ";
