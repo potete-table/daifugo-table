@@ -1013,9 +1013,11 @@ async function handleRequest(request, env) {
 export class GameRoom {
   constructor(ctx, env) { this.ctx = ctx; this.env = env; }
   async fetch(request) {
+    const url = new URL(request.url);
+    const room = (url.searchParams.get("room") || "main").slice(0, 64);
     const saved = await this.ctx.storage.get("state");
     const store = new Map();
-    if (saved) store.set("room:main", saved);
+    if (saved) store.set("room:" + room, saved);
     const self = this;
     const env = { GAME_KV: {
       async get(key, type) { const v = store.get(key); if (v === undefined) return null; return (type === "json" || type?.type === "json") ? JSON.parse(v) : v; },
