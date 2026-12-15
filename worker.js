@@ -796,7 +796,7 @@ function stampTurn(state) {
 }
 
 async function loadState(env, room) {
-  const saved = await env.GAME_KV.get("room:" + room, "json");
+  const saved = await env.GAME_KV.get("room:" + room, { type: "json", cacheTtl: 30 });
   const state = saved || createGame(room);
   if (!("turnSince" in state)) state.turnSince = null;
   refreshConnected(state);
