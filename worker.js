@@ -501,7 +501,7 @@ const PAGE_HTML = `<!doctype html>
            font-size:24px; font-weight:800; box-shadow:0 2px 6px rgba(0,0,0,.4); }
   .pcard.red { color:#dc2626; }
   .pcard small { font-size:18px; line-height:1; }
-  .cut-effect { position:relative; text-align:center; font-size:28px; font-weight:900; color:#facc15; text-shadow:0 2px 0 #b45309; animation:cutpop .5s ease-out; margin:6px 0; }
+  .cut-effect { position:relative; text-align:center; font-size:28px; font-weight:900; color:#facc15; text-shadow:0 2px 0 #b45309; margin:6px 0; }
   @keyframes cutpop { 0%{transform:scale(.6) rotate(-4deg);opacity:0} 60%{transform:scale(1.15) rotate(2deg);opacity:1} 100%{transform:scale(1)} }
   .banner { background:#facc15; color:#422006; font-weight:800; text-align:center;
             border-radius:999px; padding:8px 10px; margin-top:8px; }
