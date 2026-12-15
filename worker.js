@@ -68,9 +68,9 @@ function pushLog(state, text) {
   if (state.log.length > 80) state.log = state.log.slice(-80);
 }
 
-function emit(state, kind, seat) {
+function emit(state, kind, seat, extra) {
   state.eventSeq += 1;
-  state.lastEvent = { id: state.eventSeq, kind, seat };
+  state.lastEvent = { id: state.eventSeq, kind, seat, ...(extra || {}) };
 }
 
 function sortHand(hand) {
@@ -289,7 +289,9 @@ function applyPlay(state, seat, cardIds) {
 
   if (check.rank === "8") {
     // 8-cut: field clears, same player leads again (or next if they finished).
+    const cutCards = cards;
     clearField(state, seat, "8切りだぽて✨ 場が流れたぽて");
+    emit(state, "eightCut", seat, { cards: cutCards });
     return { ok: true };
   }
 
@@ -498,6 +500,8 @@ const PAGE_HTML = `<!doctype html>
            font-size:24px; font-weight:800; box-shadow:0 2px 6px rgba(0,0,0,.4); }
   .pcard.red { color:#dc2626; }
   .pcard small { font-size:18px; line-height:1; }
+  .cut-effect { position:relative; text-align:center; font-size:28px; font-weight:900; color:#facc15; text-shadow:0 2px 0 #b45309; animation:cutpop .5s ease-out; margin:6px 0; }
+  @keyframes cutpop { 0%{transform:scale(.6) rotate(-4deg);opacity:0} 60%{transform:scale(1.15) rotate(2deg);opacity:1} 100%{transform:scale(1)} }
   .banner { background:#facc15; color:#422006; font-weight:800; text-align:center;
             border-radius:999px; padding:8px 10px; margin-top:8px; }
   .hand { display:flex; flex-wrap:wrap; gap:8px; }
@@ -601,6 +605,7 @@ let pollTimer = null;
 let state = null;
 let selected = new Set();
 let lastEventId = 0;
+let cutUntil = 0; let cutCards = [];
 let soundOn = localStorage.getItem("daifugo-sound") !== "off";
 let audioCtx = null;
 
@@ -692,7 +697,8 @@ async function send(obj) {
 function render() {
   if (!state) return;
   if (state.lastEvent && state.lastEvent.id > lastEventId) {
-    if (lastEventId !== 0 && state.lastEvent.kind === "play") playShu();
+    if (lastEventId !== 0 && (state.lastEvent.kind === "play" || state.lastEvent.kind === "eightCut")) playShu();
+    if (state.lastEvent.kind === "eightCut") { cutCards = state.lastEvent.cards || []; cutUntil = Date.now() + 1800; }
     lastEventId = state.lastEvent.id;
   }
   $("mySeat").textContent = me.name + "の席" + (state.round ? "／第" + state.round + "回戦" : "");
@@ -711,7 +717,13 @@ function render() {
   });
 
   const fc = $("fieldCards"); fc.innerHTML = "";
-  if (state.field) state.field.cards.forEach((c) => fc.appendChild(cardEl(c, "pcard")));
+  if (!state.field && Date.now() < cutUntil && cutCards.length) {
+    cutCards.forEach((c) => fc.appendChild(cardEl(c, "pcard")));
+    const fx = document.createElement("div"); fx.className = "cut-effect"; fx.textContent = "8切りだぽてっ🍟";
+    fc.parentNode.insertBefore(fx, fc.nextSibling);
+    setTimeout(render, 1900);
+  }
+  else if (state.field) state.field.cards.forEach((c) => fc.appendChild(cardEl(c, "pcard")));
   else fc.innerHTML = '<div class="small" style="padding:28px 0">まだ出てないぽて</div>';
   $("fieldInfo").textContent =
     (state.field ? state.field.byName + "が出したカード　" : "") +
