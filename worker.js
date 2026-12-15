@@ -437,7 +437,7 @@ function publicState(state, seat) {
     reversed: isReversed(state),
     rankings: state.rankings.map((s, i) => ({ name: PLAYERS[s].name, title: titles[i] })),
     exchange: exchangeInfo(state, seat),
-    log: state.log.slice(-30),
+    log: state.log.slice(-80),
     chat: state.chat.slice(-30),
     lastEvent: state.lastEvent, events: state.events || [],
   };
@@ -768,9 +768,11 @@ function render() {
   const lines = [
     ...state.log.map((l) => ({ t: l.t, text: l.text })),
     ...state.chat.map((c) => ({ t: c.t, text: "💬 " + c.name + ": " + c.text })),
-  ].sort((a, b) => a.t - b.t).slice(-40);
+  ].sort((a, b) => a.t - b.t).slice(-80);
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const prevTop = log.scrollTop;
   lines.forEach((l) => { const d = document.createElement("div"); d.textContent = l.text; log.appendChild(d); });
-  log.scrollTop = log.scrollHeight;
+  log.scrollTop = nearBottom ? log.scrollHeight : prevTop;
 
   $("playBtn").disabled = isAI ? true : !(state.yourTurn || (state.phase === "exchange" && state.exchange && !state.exchange.done));
   $("playBtn").textContent = state.phase === "exchange" ? "交換する！" : "出す！";
