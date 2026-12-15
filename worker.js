@@ -720,8 +720,7 @@ function render() {
   if (!state.field && Date.now() < cutUntil && cutCards.length) {
     cutCards.forEach((c) => fc.appendChild(cardEl(c, "pcard")));
     const fx = document.createElement("div"); fx.className = "cut-effect"; fx.textContent = "8切りだぽてっ🍟";
-    fc.parentNode.insertBefore(fx, fc.nextSibling);
-    setTimeout(render, 1900);
+    fc.appendChild(fx);
   }
   else if (state.field) state.field.cards.forEach((c) => fc.appendChild(cardEl(c, "pcard")));
   else fc.innerHTML = '<div class="small" style="padding:28px 0">まだ出てないぽて</div>';
