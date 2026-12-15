@@ -502,6 +502,7 @@ const PAGE_HTML = `<!doctype html>
   .pcard.red { color:#dc2626; }
   .pcard small { font-size:18px; line-height:1; }
   .cut-effect { position:relative; text-align:center; font-size:28px; font-weight:900; color:#facc15; text-shadow:0 2px 0 #b45309; margin:6px 0; }
+  .cut-effect.pop { animation:cutpop .45s ease-out 1; }
   @keyframes cutpop { 0%{transform:scale(.6) rotate(-4deg);opacity:0} 60%{transform:scale(1.15) rotate(2deg);opacity:1} 100%{transform:scale(1)} }
   .banner { background:#facc15; color:#422006; font-weight:800; text-align:center;
             border-radius:999px; padding:8px 10px; margin-top:8px; }
@@ -606,7 +607,7 @@ let pollTimer = null;
 let state = null;
 let selected = new Set();
 let lastEventId = 0;
-let cutUntil = 0; let cutCards = []; let cutEventId = 0;
+let cutUntil = 0; let cutCards = []; let cutEventId = 0; let cutAnimatedId = 0;
 let soundOn = localStorage.getItem("daifugo-sound") !== "off";
 let audioCtx = null;
 
@@ -724,7 +725,7 @@ function render() {
   const fc = $("fieldCards"); fc.innerHTML = "";
   if (Date.now() < cutUntil && cutCards.length) {
     cutCards.forEach((c) => fc.appendChild(cardEl(c, "pcard")));
-    const fx = document.createElement("div"); fx.className = "cut-effect"; fx.textContent = "8切りだぽてっ🍟";
+    const fx = document.createElement("div"); fx.className = "cut-effect" + (cutAnimatedId !== cutEventId ? " pop" : ""); cutAnimatedId = cutEventId; fx.textContent = "8切りだぽてっ🍟";
     fc.appendChild(fx);
   }
   else if (state.field) state.field.cards.forEach((c) => fc.appendChild(cardEl(c, "pcard")));
