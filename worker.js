@@ -101,7 +101,19 @@ function startRound(state, rng = Math.random) {
   state.exchange = null;
   if (prev.length === 4) {
     state.phase = "exchange";
-    state.exchange = { pairs: [[prev[0], prev[3], 2], [prev[1], prev[2], 1]], done: [] };
+    state.exchange = { pairs: [[prev[0], prev[3], 2], [prev[1], prev[2], 1]], done: [], pending: {} };
+    for (const [rich, poor, n] of state.exchange.pairs) {
+      const sorted = [...state.hands[poor]].sort((a,b)=>{
+        const va=a.rank==="JOKER"?99:RANK_VALUE[a.rank];
+        const vb=b.rank==="JOKER"?99:RANK_VALUE[b.rank];
+        return vb-va;
+      });
+      const tribute = sorted.slice(0,n);
+      state.hands[poor] = state.hands[poor].filter(c=>!tribute.includes(c));
+      state.exchange.pending[poor] = tribute;
+      state.exchange.done.push(poor);
+      pushLog(state, `${PLAYERS[poor].name}が一番いいカードを${PLAYERS[rich].name}に渡すぽて💕`);
+    }
     pushLog(state, `第${state.round}回戦スタートぽて！ カード交換だぽて💕`);
     emit(state, "start", prev[0]);
     return state;
@@ -190,7 +202,7 @@ function exchangeInfo(state, seat) {
   for (const [rich, poor, n] of state.exchange.pairs) {
     if (seat === rich || seat === poor) {
       const partner = seat === rich ? poor : rich;
-      return { partner, partnerName: PLAYERS[partner].name, count: n, done: state.exchange.done.includes(seat) };
+      return { partner, partnerName: PLAYERS[partner].name, count: n, done: state.exchange.done.includes(seat), rich: seat === rich };
     }
   }
   return null;
@@ -1101,7 +1113,6 @@ async function handleRequest(request, env) {
     stateText: textState(state, seat),
   });
 }
-
 
 
 
