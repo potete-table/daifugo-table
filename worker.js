@@ -697,8 +697,8 @@ async function send(obj) {
 function render() {
   if (!state) return;
   if (state.lastEvent && state.lastEvent.id > lastEventId) {
-    if (lastEventId !== 0 && (state.lastEvent.kind === "play" || state.lastEvent.kind === "eightCut")) playShu();
-    if (state.lastEvent.kind === "eightCut") { cutCards = state.lastEvent.cards || []; cutUntil = Date.now() + 1800; }
+    if (state.lastEvent.kind === "play" || state.lastEvent.kind === "eightCut") playShu();
+    if (state.lastEvent.kind === "eightCut") { cutCards = state.lastEvent.cards || []; cutUntil = Date.now() + 2000; setTimeout(render, 2050); }
     lastEventId = state.lastEvent.id;
   }
   $("mySeat").textContent = me.name + "の席" + (state.round ? "／第" + state.round + "回戦" : "");
@@ -717,7 +717,7 @@ function render() {
   });
 
   const fc = $("fieldCards"); fc.innerHTML = "";
-  if (!state.field && Date.now() < cutUntil && cutCards.length) {
+  if (Date.now() < cutUntil && cutCards.length) {
     cutCards.forEach((c) => fc.appendChild(cardEl(c, "pcard")));
     const fx = document.createElement("div"); fx.className = "cut-effect"; fx.textContent = "8切りだぽてっ🍟";
     fc.appendChild(fx);
