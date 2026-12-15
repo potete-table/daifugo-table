@@ -70,7 +70,7 @@ function pushLog(state, text) {
 
 function emit(state, kind, seat, extra) {
   state.eventSeq += 1;
-  state.lastEvent = { id: state.eventSeq, kind, seat, ...(extra || {}) };
+  state.lastEvent = { id: state.eventSeq, kind, seat, t: Date.now(), ...(extra || {}) };
   state.events = [...(state.events || []), state.lastEvent].slice(-20);
 }
 
@@ -703,10 +703,12 @@ function render() {
   for (const ev of evs) {
     if (ev.id > lastEventId) {
       if (ev.kind === "play" || ev.kind === "eightCut") playShu();
-      if (ev.kind === "eightCut" && ev.id !== cutEventId) { cutEventId = ev.id; cutCards = ev.cards || []; cutUntil = Date.now() + 2000; setTimeout(() => { cutCards = []; render(); }, 2050); }
+      if (ev.kind === "eightCut" && ev.id !== cutEventId) { cutEventId = ev.id; cutCards = ev.cards || []; cutUntil = Date.now() + 2500; setTimeout(() => { cutCards = []; render(); }, 2550); }
       lastEventId = ev.id;
     }
   }
+  const recentCut = [...evs].reverse().find((e) => e.kind === "eightCut" && e.t && Date.now() - e.t < 3000);
+  if (recentCut && !cutCards.length) { cutEventId = recentCut.id; cutCards = recentCut.cards || []; cutUntil = recentCut.t + 2500; }
   $("mySeat").textContent = me.name + "の席" + (state.round ? "／第" + state.round + "回戦" : "");
   $("soundBtn").textContent = soundOn ? "🔊 シュッ" : "🔇 シュッ";
 
