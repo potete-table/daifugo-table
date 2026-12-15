@@ -605,7 +605,7 @@ let pollTimer = null;
 let state = null;
 let selected = new Set();
 let lastEventId = 0;
-let cutUntil = 0; let cutCards = [];
+let cutUntil = 0; let cutCards = []; let cutEventId = 0;
 let soundOn = localStorage.getItem("daifugo-sound") !== "off";
 let audioCtx = null;
 
@@ -616,6 +616,7 @@ function toast(msg) {
 }
 
 // --- Card play SE: a short filtered-noise "シュッ" ---
+document.addEventListener("pointerdown", () => { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch(e){} }, { passive: true });
 function playShu() {
   if (!soundOn) return;
   try {
@@ -698,7 +699,7 @@ function render() {
   if (!state) return;
   if (state.lastEvent && state.lastEvent.id > lastEventId) {
     if (state.lastEvent.kind === "play" || state.lastEvent.kind === "eightCut") playShu();
-    if (state.lastEvent.kind === "eightCut") { cutCards = state.lastEvent.cards || []; cutUntil = Date.now() + 2000; setTimeout(render, 2050); }
+    if (state.lastEvent.kind === "eightCut" && state.lastEvent.id !== cutEventId) { cutEventId = state.lastEvent.id; cutCards = state.lastEvent.cards || []; cutUntil = Date.now() + 2000; setTimeout(() => { cutCards = []; render(); }, 2050); }
     lastEventId = state.lastEvent.id;
   }
   $("mySeat").textContent = me.name + "の席" + (state.round ? "／第" + state.round + "回戦" : "");
