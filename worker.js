@@ -764,15 +764,20 @@ function render() {
     });
   }
 
-  const log = $("log"); log.innerHTML = "";
+  const log = $("log");
   const lines = [
     ...state.log.map((l) => ({ t: l.t, text: l.text })),
     ...state.chat.map((c) => ({ t: c.t, text: "💬 " + c.name + ": " + c.text })),
   ].sort((a, b) => a.t - b.t).slice(-80);
-  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  const prevTop = log.scrollTop;
-  lines.forEach((l) => { const d = document.createElement("div"); d.textContent = l.text; log.appendChild(d); });
-  log.scrollTop = nearBottom ? log.scrollHeight : prevTop;
+  const key = lines.length + ":" + (lines.length ? lines[lines.length-1].t + lines[lines.length-1].text : "");
+  if (log.dataset.key !== key) {
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+    const prevTop = log.scrollTop;
+    log.innerHTML = "";
+    lines.forEach((l) => { const d = document.createElement("div"); d.textContent = l.text; log.appendChild(d); });
+    log.dataset.key = key;
+    log.scrollTop = nearBottom ? log.scrollHeight : prevTop;
+  }
 
   $("playBtn").disabled = isAI ? true : !(state.yourTurn || (state.phase === "exchange" && state.exchange && !state.exchange.done));
   $("playBtn").textContent = state.phase === "exchange" ? "交換する！" : "出す！";
