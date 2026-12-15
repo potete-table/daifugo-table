@@ -54,6 +54,8 @@ function createGame(room = "main") {
     revolution: false,
     elevenBack: false,
     rankings: [], // seat indexes in finishing order
+    prevRankings: [],
+    exchange: null,
     log: [],
     chat: [],
     eventSeq: 0,
@@ -93,7 +95,17 @@ function startRound(state, rng = Math.random) {
   state.passed = [];
   state.revolution = false;
   state.elevenBack = false;
+  const prev = state.rankings.length === 4 ? [...state.rankings] : (state.prevRankings || []);
   state.rankings = [];
+  state.prevRankings = prev;
+  state.exchange = null;
+  if (prev.length === 4) {
+    state.phase = "exchange";
+    state.exchange = { pairs: [[prev[0], prev[3], 2], [prev[1], prev[2], 1]], done: [] };
+    pushLog(state, `第${state.round}回戦スタートぽて！ カード交換だぽて💕`);
+    emit(state, "start", prev[0]);
+    return state;
+  }
   // Holder of ♠3 leads.
   state.turn = state.hands.findIndex((h) => h.some((c) => c.id === "♠3"));
   if (state.turn < 0) state.turn = 0;
@@ -173,6 +185,61 @@ function clearField(state, leaderSeat, why) {
   if (why) pushLog(state, why);
 }
 
+function exchangeInfo(state, seat) {
+  if (state.phase !== "exchange" || !state.exchange) return null;
+  for (const [rich, poor, n] of state.exchange.pairs) {
+    if (seat === rich || seat === poor) {
+      const partner = seat === rich ? poor : rich;
+      return { partner, partnerName: PLAYERS[partner].name, count: n, done: state.exchange.done.includes(seat) };
+    }
+  }
+  return null;
+}
+function applyExchange(state, seat, cardIds) {
+  if (state.phase !== "exchange") return { ok: false, reason: "交換の時間じゃないぽて" };
+  const info = exchangeInfo(state, seat);
+  if (!info) return { ok: false, reason: "交換相手がいないぽて" };
+  if (info.done) return { ok: false, reason: "もう交換したぽて" };
+  if (!Array.isArray(cardIds) || cardIds.length !== info.count) return { ok: false, reason: `${info.count}枚選んでねぽて` };
+  const hand = state.hands[seat];
+  const cards = [];
+  for (const id of cardIds) {
+    const card = hand.find((c) => c.id === id && !cards.includes(c));
+    if (!card) return { ok: false, reason: `手札にないカードだぽて: ${id}` };
+    cards.push(card);
+  }
+  state.hands[seat] = hand.filter((c) => !cards.includes(c));
+  state.exchange.done.push(seat);
+  state.exchange.pending = state.exchange.pending || {};
+  state.exchange.pending[seat] = cards;
+  pushLog(state, `${PLAYERS[seat].name}が${info.partnerName}と交換するカードを選んだぽて💕`);
+  if (state.exchange.done.length >= 4) {
+    for (const [rich, poor] of state.exchange.pairs) {
+      state.hands[rich].push(...state.exchange.pending[poor]);
+      state.hands[poor].push(...state.exchange.pending[rich]);
+    }
+    state.hands.forEach(sortHand);
+    state.exchange = null;
+    state.phase = "playing";
+    state.turn = state.hands.findIndex((h) => h.some((c) => c.id === "♠3"));
+    if (state.turn < 0) state.turn = 0;
+    pushLog(state, `交換おわりぽて✨ ${PLAYERS[state.turn].name}からだぽて💕`);
+    emit(state, "start", state.turn);
+  }
+  return { ok: true };
+}
+function chooseOmakaseExchange(state, seat) {
+  const info = exchangeInfo(state, seat);
+  if (!info || info.done) return null;
+  const hand = [...state.hands[seat]];
+  const isRich = state.prevRankings.indexOf(seat) < 2;
+  hand.sort((a,b)=>{
+    const va=a.rank==="JOKER"?99:RANK_VALUE[a.rank];
+    const vb=b.rank==="JOKER"?99:RANK_VALUE[b.rank];
+    return isRich ? va-vb : vb-va;
+  });
+  return hand.slice(0, info.count).map(c=>c.id);
+}
 function applyPlay(state, seat, cardIds) {
   if (state.phase !== "playing") return { ok: false, reason: "まだ始まってないぽて" };
   if (state.turn !== seat) return { ok: false, reason: `${PLAYERS[state.turn].name}の番だぽて` };
@@ -354,6 +421,7 @@ function publicState(state, seat) {
     elevenBack: state.elevenBack,
     reversed: isReversed(state),
     rankings: state.rankings.map((s, i) => ({ name: PLAYERS[s].name, title: titles[i] })),
+    exchange: exchangeInfo(state, seat),
     log: state.log.slice(-30),
     chat: state.chat.slice(-30),
     lastEvent: state.lastEvent,
@@ -363,7 +431,7 @@ function publicState(state, seat) {
 function textState(state, seat) {
   const view = publicState(state, seat);
   const lines = [
-    `大富豪 第${view.round}回戦 / ${view.phase === "playing" ? "対戦中" : view.phase === "finished" ? "終了" : "開始待ち"}`,
+    `大富豪 第${view.round}回戦 / ${view.phase === "playing" ? "対戦中" : view.phase === "exchange" ? "カード交換中" : view.phase === "finished" ? "終了" : "開始待ち"}`,
     `あなた: ${view.yourName}`,
     `手札(${view.myHand.length}枚): ${view.myHandText || "なし"}`,
     `場: ${view.field ? view.field.cards.map(cardLabel).join(" ") + `（${view.field.byName}）` : "なし"}`,
@@ -379,6 +447,7 @@ function textState(state, seat) {
   }
   const recent = view.log.slice(-6).map((l) => l.text);
   if (recent.length) lines.push("直近:\n" + recent.join("\n"));
+  if (view.exchange) lines.push(view.exchange.done ? "交換するカードは選んだぽて💕 みんなを待ってるぽて" : `カード交換: ${view.exchange.partnerName}と${view.exchange.count}枚交換だぽて。好きなカードを${view.exchange.count}枚選んで「交換 ♠7 ♥7」のように送ってねぽて`);
   lines.push('出す時は「♠7 ♥7」のように、パスは「パス」と送ってねぽて');
   return lines.join("\n");
 }
@@ -674,9 +743,10 @@ function render() {
   lines.forEach((l) => { const d = document.createElement("div"); d.textContent = l.text; log.appendChild(d); });
   log.scrollTop = log.scrollHeight;
 
-  $("playBtn").disabled = !state.yourTurn || isAI;
+  $("playBtn").disabled = isAI ? true : !(state.yourTurn || (state.phase === "exchange" && state.exchange && !state.exchange.done));
+  $("playBtn").textContent = state.phase === "exchange" ? "交換する！" : "出す！";
   $("passBtn").disabled = !state.yourTurn || !state.field;
-  $("playTextBtn").disabled = !state.yourTurn;
+  $("playTextBtn").disabled = !(state.yourTurn || (state.phase === "exchange" && state.exchange && !state.exchange.done));
   $("startBtn").textContent = state.phase === "playing" ? "配り直して始めるぽて" : "配って始めるぽて";
 }
 
@@ -688,7 +758,8 @@ NAMES.forEach((name) => {
 });
 $("playBtn").onclick = () => {
   if (!selected.size) { toast("カードを選んでねぽて👆"); return; }
-  send({ type: "play", cardIds: [...selected] });
+  if (state && state.phase === "exchange") send({ type: "exchange", cardIds: [...selected] });
+  else send({ type: "play", cardIds: [...selected] });
   selected.clear();
 };
 $("passBtn").onclick = () => { selected.clear(); send({ type: "pass" }); };
@@ -846,6 +917,11 @@ function touch(state, seat) {
 }
 
 function doPlayText(state, seat, text) {
+  if (state.phase === "exchange") {
+    const parsed = parsePlayText(state.hands[seat], String(text||"").replace(/^交換\s*/,""));
+    if (!parsed.ok) return parsed;
+    return applyExchange(state, seat, parsed.cards.map(c=>c.id));
+  }
   const parsed = parsePlayText(state.hands[seat], text);
   if (!parsed.ok) return parsed;
   if (parsed.pass) return applyPass(state, seat);
@@ -860,6 +936,12 @@ function handleAction(state, seat, msg) {
       return doPlayText(state, seat, msg.text);
     case "pass":
       return applyPass(state, seat);
+    case "exchange": {
+      if (Array.isArray(msg.cardIds)) return applyExchange(state, seat, msg.cardIds);
+      const parsed = parsePlayText(state.hands[seat], String(msg.text||"").replace(/^交換\s*/,""));
+      if (!parsed.ok) return parsed;
+      return applyExchange(state, seat, parsed.cards.map(c=>c.id));
+    }
     case "start":
       startRound(state);
       return { ok: true };
@@ -887,6 +969,18 @@ function handleAction(state, seat, msg) {
 // Lazy omakase: if the current seat is absent and has waited long enough,
 // apply one auto move. Returns true if the state changed.
 function maybeOmakase(state, now = Date.now()) {
+  if (state.phase === "exchange") {
+    let changed=false;
+    for (let seat=0; seat<4; seat++) {
+      const s=state.seats[seat];
+      if (!s.token || now-(s.lastSeen||0)>=ABSENT_GRACE_MS) {
+        const ids=chooseOmakaseExchange(state,seat);
+        if (ids) { applyExchange(state,seat,ids); changed=true; }
+      }
+    }
+    if (changed) stampTurn(state);
+    return changed;
+  }
   if (state.phase !== "playing") return false;
   const seat = state.turn;
   const s = state.seats[seat];
@@ -984,6 +1078,7 @@ async function handleRequest(request, env) {
     "/api/pass": { type: "pass" },
     "/api/start": { type: "start" },
     "/api/chat": { type: "chat", text: body.text },
+    "/api/exchange": { type: "exchange", text: body.text, cardIds: body.cardIds },
     "/api/reset": { type: "reset" },
     "/api/action": body.action || {},
   };
