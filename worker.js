@@ -152,9 +152,18 @@ function setRank(cards) {
   return nonJoker.every((c) => c.rank === rank) ? rank : null;
 }
 
-function canPlay(state, cards) {
+function canPlay(state, cards, seat = null) {
   const rank = setRank(cards);
   if (!rank) return { ok: false, reason: "同じ数字のカードだけ出せるぽて" };
+  // Finish prohibitions: cannot go out on 8, 2, or the joker (11 is allowed).
+  if (
+    seat !== null &&
+    cards.length === state.hands[seat].length &&
+    (rank === "8" || rank === "2" || rank === "JOKER")
+  ) {
+    const label = rank === "JOKER" ? "ジョーカー" : rank;
+    return { ok: false, reason: `${label}あがりは禁止だぽて🥹` };
+  }
   const field = state.field;
   if (!field) return { ok: true, rank };
   if (cards.length !== field.count) {
@@ -263,10 +272,11 @@ function applyPlay(state, seat, cardIds) {
     if (!card) return { ok: false, reason: `手札にないカードだぽて: ${id}` };
     cards.push(card);
   }
-  const check = canPlay(state, cards);
+  const check = canPlay(state, cards, seat);
   if (!check.ok) return check;
 
   state.hands[seat] = hand.filter((c) => !cards.includes(c));
+  state.emptyPasses = 0;
   state.field = { cards, by: seat, rank: check.rank, count: cards.length };
   state.passed = [];
   pushLog(state, `${PLAYERS[seat].name}: ${cards.map(cardLabel).join(" ")}`);
@@ -303,7 +313,34 @@ function applyPlay(state, seat, cardIds) {
 function applyPass(state, seat) {
   if (state.phase !== "playing") return { ok: false, reason: "まだ始まってないぽて" };
   if (state.turn !== seat) return { ok: false, reason: `${PLAYERS[state.turn].name}の番だぽて` };
-  if (!state.field) return { ok: false, reason: "場に何もない時はパスできないぽて" };
+  if (!state.field) {
+    // Leading with only a forbidden-finish set (8 / 2 / joker) left:
+    // passing is the only move, so allow it and hand the lead on.
+    if (enumeratePlays(state, seat).length) {
+      return { ok: false, reason: "場に何もない時はパスできないぽて" };
+    }
+    pushLog(state, `${PLAYERS[seat].name}: パス（あがり禁止のカードだけだぽて🥹）`);
+    emit(state, "pass", seat);
+    state.emptyPasses = (state.emptyPasses || 0) + 1;
+    if (state.emptyPasses >= activeSeats(state).length) {
+      // Everyone left is stuck with forbidden-finish cards only: settle the
+      // remaining ranks by fewest cards so the round can end.
+      const rest = activeSeats(state).sort(
+        (a, b) => state.hands[a].length - state.hands[b].length
+      );
+      state.rankings.push(...rest);
+      state.phase = "finished";
+      const titles = ["大富豪", "富豪", "貧民", "大貧民"];
+      pushLog(
+        state,
+        "おわりぽて🎉 " + state.rankings.map((s, i) => `${titles[i]}:${PLAYERS[s].name}`).join(" / ")
+      );
+      emit(state, "finish", rest[0]);
+      return { ok: true };
+    }
+    state.turn = nextActive(state, seat);
+    return { ok: true };
+  }
   if (!state.passed.includes(seat)) state.passed.push(seat);
   pushLog(state, `${PLAYERS[seat].name}: パス`);
   emit(state, "pass", seat);
@@ -377,7 +414,7 @@ function enumeratePlays(state, seat) {
     }
   }
   if (joker) options.push([joker]);
-  return options.filter((cards) => canPlay(state, cards).ok);
+  return options.filter((cards) => canPlay(state, cards, seat).ok);
 }
 
 function playCost(state, cards) {
@@ -586,7 +623,7 @@ const PAGE_HTML = `<!doctype html>
         <button id="startBtn" class="primary">配って始めるぽて</button>
         <button id="resetBtn">卓をリセット</button>
       </div>
-      <p class="small">ルール: 縛り・階段なし／11バック・8切り・革命・ジョーカー・♠3返し ありぽて。</p>
+      <p class="small">ルール: 縛り・階段なし／11バック・8切り・革命・ジョーカー・♠3返し ありぽて。8・2・ジョーカーあがり禁止、11あがりOKぽて。</p>
     </div>
   </section>
 </main>
@@ -1139,7 +1176,6 @@ async function handleRequest(request, env) {
     stateText: textState(state, seat),
   });
 }
-
 
 
 export class GameRoom {
